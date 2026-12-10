@@ -1,0 +1,22 @@
+import mongoose from 'mongoose'
+
+const userSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true },
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    password: { type: String, required: true, select: false },
+    contact: { type: String, trim: true },
+    dob: { type: Date },
+    role: {
+      type: String,
+      enum: ['student', 'admin', 'interviewer'],
+      default: 'student',
+    },
+  },
+  { timestamps: true },
+)
+
+userSchema.index({ role: 1 })
+
+export const User = mongoose.models.User || mongoose.model('User', userSchema, 'users')
+export default User
