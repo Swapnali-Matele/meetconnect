@@ -1,0 +1,627 @@
+openapi: 3.0.3
+info:
+  title: MeetConnect API
+  version: 1.0.0
+  description: |
+    API documentation for MeetConnect, a mock interview scheduling application.
+    Protected endpoints require a JWT access token obtained from POST /api/auth/login.
+servers:
+  - url: http://localhost:5000
+    description: Local development server
+tags:
+  - name: Health
+  - name: Authentication
+  - name: Users
+  - name: Interviewers
+  - name: Interviews
+  - name: Practice Questions
+  - name: Blogs
+paths:
+  /api/health:
+    get:
+      tags: [Health]
+      summary: Check API health
+      security: []
+      responses:
+        '200':
+          description: API is running
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  message: { type: string, example: MeetConnect API is running }
+
+  /api/auth/signup:
+    post:
+      tags: [Authentication]
+      summary: Register a student account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password]
+              properties:
+                name: { type: string, example: Alex Morgan }
+                email: { type: string, format: email, example: alex@example.com }
+                password: { type: string, minLength: 8, example: StrongPass123 }
+                contact: { type: string, description: Optional international phone number in +country-code format, example: '+919876543210' }
+                dob: { type: string, format: date, description: Optional date of birth; cannot be in the future, example: '1995-05-20' }
+      responses:
+        '201':
+          description: Student account created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Student account created successfully. }
+                  user: { $ref: '#/components/schemas/User' }
+        '409':
+          description: Email already exists
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '400':
+          description: Validation error
+
+  /api/auth/login:
+    post:
+      tags: [Authentication]
+      summary: Log in
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, example: alex@example.com }
+                password: { type: string, example: StrongPass123 }
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Login successful. }
+                  token: { type: string, description: JWT access token }
+                  user: { $ref: '#/components/schemas/User' }
+        '401':
+          description: Invalid email or password
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '400':
+          description: Validation error
+
+  /api/users/profile:
+    get:
+      tags: [Users]
+      summary: Get the authenticated user's profile
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Profile retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Profile retrieved successfully. }
+                  user: { $ref: '#/components/schemas/User' }
+        '401':
+          description: Missing or invalid authentication
+        '404':
+          description: User not found
+    put:
+      tags: [Users]
+      summary: Update the authenticated user's profile
+      description: Only name, contact, and dob can be updated. Send an empty string for contact or dob to clear that optional field. Email, password, and role cannot be changed here.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                name: { type: string, example: Alex Morgan }
+                contact: { type: string, description: International phone number or empty string to clear, example: '+919876543210' }
+                dob: { type: string, description: YYYY-MM-DD date or empty string to clear, example: '1995-05-20' }
+      responses:
+        '200':
+          description: Profile updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Profile updated successfully. }
+                  user: { $ref: '#/components/schemas/User' }
+        '400':
+          description: Empty, unsupported, or invalid update
+        '401':
+          description: Missing or invalid authentication
+        '404':
+          description: User not found
+
+  /api/interviewers:
+    get:
+      tags: [Interviewers]
+      summary: List active interviewers
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Active interviewers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Active interviewers retrieved successfully. }
+                  interviewers:
+                    type: array
+                    items: { $ref: '#/components/schemas/PublicInterviewer' }
+        '401':
+          description: Missing or invalid authentication
+    post:
+      tags: [Interviewers]
+      summary: Create an interviewer (admin only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email]
+              properties:
+                name: { type: string, example: Jordan Lee }
+                email: { type: string, format: email, example: jordan@example.com }
+                expertise:
+                  type: array
+                  items: { type: string }
+                  example: [Node.js, Express.js, MongoDB]
+                experience: { type: number, minimum: 0, example: 6 }
+                bio: { type: string, example: Backend engineer and interviewer. }
+      responses:
+        '201':
+          description: Interviewer created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Interviewer created successfully. }
+                  interviewer: { $ref: '#/components/schemas/Interviewer' }
+        '401':
+          description: Missing or invalid authentication
+        '403':
+          description: Admin role required
+        '409':
+          description: Interviewer email already exists
+        '400':
+          description: Validation error
+
+  /api/interviewers/{id}:
+    parameters:
+      - $ref: '#/components/parameters/MongoId'
+    get:
+      tags: [Interviewers]
+      summary: Get an active interviewer
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Interviewer details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Interviewer retrieved successfully. }
+                  interviewer: { $ref: '#/components/schemas/PublicInterviewer' }
+        '401':
+          description: Missing or invalid authentication
+        '404':
+          description: Interviewer not found
+    put:
+      tags: [Interviewers]
+      summary: Update interviewer details (admin only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                name: { type: string }
+                email: { type: string, format: email }
+                expertise: { type: array, items: { type: string } }
+                experience: { type: number, minimum: 0 }
+                bio: { type: string }
+      responses:
+        '200':
+          description: Interviewer updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Interviewer updated successfully. }
+                  interviewer: { $ref: '#/components/schemas/Interviewer' }
+        '400':
+          description: Invalid or empty update
+        '401':
+          description: Missing or invalid authentication
+        '403':
+          description: Admin role required
+        '404':
+          description: Interviewer not found
+        '409':
+          description: Interviewer email already exists
+
+  /api/interviewers/{id}/status:
+    parameters:
+      - $ref: '#/components/parameters/MongoId'
+    patch:
+      tags: [Interviewers]
+      summary: Activate or deactivate an interviewer (admin only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [isActive]
+              properties:
+                isActive: { type: boolean, example: true }
+      responses:
+        '200':
+          description: Interviewer status updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Interviewer status updated successfully. }
+                  interviewer:
+                    type: object
+                    properties:
+                      id: { type: string }
+                      isActive: { type: boolean }
+        '400':
+          description: Invalid request body
+        '401':
+          description: Missing or invalid authentication
+        '403':
+          description: Admin role required
+        '404':
+          description: Interviewer not found
+
+  /api/interviews:
+    post:
+      tags: [Interviews]
+      summary: Schedule an interview (student only)
+      description: Interview duration is fixed at 60 minutes. scheduledAt must include an explicit timezone and be at least one hour in the future. The student, status, duration, score, feedback, and result are server-controlled.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [interviewerId, interviewType, scheduledAt]
+              properties:
+                interviewerId: { type: string, description: MongoDB interviewer ID, example: 65f1a2b3c4d5e6f789012345 }
+                interviewType:
+                  type: string
+                  enum: [Frontend, Backend, Full Stack, Behavioural]
+                scheduledAt: { type: string, format: date-time, description: ISO 8601 date-time with timezone, example: '2027-01-15T10:00:00.000Z' }
+      responses:
+        '201':
+          description: Interview scheduled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Interview scheduled successfully. }
+                  interview: { $ref: '#/components/schemas/ScheduledInterview' }
+        '400':
+          description: Invalid request or scheduling time
+        '401':
+          description: Missing or invalid authentication
+        '403':
+          description: Student role required
+        '404':
+          description: Interviewer not found or unavailable
+        '409':
+          description: Interviewer already booked during this time
+
+    get:
+      tags: [Interviews]
+      summary: List the authenticated student's interviews
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: view
+          in: query
+          schema: { type: string, enum: [all, upcoming, completed], default: all }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [asc, desc] }
+        - name: interviewType
+          in: query
+          schema: { type: string, enum: [Frontend, Backend, Full Stack, Behavioural] }
+      responses:
+        '200':
+          description: Interview list and pagination
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Interviews retrieved successfully. }
+                  interviews:
+                    type: array
+                    items: { $ref: '#/components/schemas/Interview' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+        '400':
+          description: Invalid query parameter
+        '401':
+          description: Missing or invalid authentication
+        '403':
+          description: Student role required
+
+  /api/interviews/{id}:
+    parameters:
+      - $ref: '#/components/parameters/MongoId'
+    get:
+      tags: [Interviews]
+      summary: Get one of the authenticated student's interviews
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Interview details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Interview retrieved successfully. }
+                  interview: { $ref: '#/components/schemas/Interview' }
+        '400':
+          description: Invalid interview ID
+        '401':
+          description: Missing or invalid authentication
+        '403':
+          description: Student role required
+        '404':
+          description: Interview not found
+
+  /api/practice-questions:
+    get:
+      tags: [Practice Questions]
+      summary: List practice questions
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: category
+          in: query
+          schema: { type: string, enum: [Frontend, Backend, Full Stack, Behavioural] }
+        - name: difficulty
+          in: query
+          schema: { type: string, enum: [Beginner, Intermediate, Advanced] }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+      responses:
+        '200':
+          description: Practice questions and pagination (10 questions per page)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Practice questions retrieved successfully. }
+                  questions:
+                    type: array
+                    items: { $ref: '#/components/schemas/PracticeQuestion' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+        '400':
+          description: Invalid query parameter
+        '401':
+          description: Missing or invalid authentication
+
+  /api/blogs:
+    get:
+      tags: [Blogs]
+      summary: List published blogs
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+      responses:
+        '200':
+          description: Published blog summaries and pagination (10 blogs per page)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Blogs retrieved successfully. }
+                  blogs:
+                    type: array
+                    items: { $ref: '#/components/schemas/BlogSummary' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+        '400':
+          description: Invalid query parameter
+        '401':
+          description: Missing or invalid authentication
+
+  /api/blogs/{slug}:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$' }
+    get:
+      tags: [Blogs]
+      summary: Get a published blog by slug
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Blog details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Blog retrieved successfully. }
+                  blog: { $ref: '#/components/schemas/Blog' }
+        '400':
+          description: Invalid slug
+        '401':
+          description: Missing or invalid authentication
+        '404':
+          description: Blog not found
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    MongoId:
+      name: id
+      in: path
+      required: true
+      description: MongoDB document ID
+      schema:
+        type: string
+        pattern: '^[a-fA-F0-9]{24}$'
+  schemas:
+    Message:
+      type: object
+      properties:
+        message: { type: string }
+    User:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        contact: { type: string, nullable: true }
+        dob: { type: string, format: date, nullable: true }
+        role: { type: string, enum: [student, admin] }
+    PublicInterviewer:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        expertise: { type: array, items: { type: string } }
+        experience: { type: number }
+        bio: { type: string }
+    Interviewer:
+      allOf:
+        - $ref: '#/components/schemas/PublicInterviewer'
+        - type: object
+          properties:
+            email: { type: string, format: email }
+            isActive: { type: boolean }
+    ScheduledInterview:
+      type: object
+      properties:
+        id: { type: string }
+        student: { type: string }
+        interviewer:
+          type: object
+          properties:
+            id: { type: string }
+            name: { type: string }
+        interviewType: { type: string, enum: [Frontend, Backend, Full Stack, Behavioural] }
+        scheduledAt: { type: string, format: date-time }
+        durationMinutes: { type: integer, example: 60 }
+        endsAt: { type: string, format: date-time }
+        status: { type: string }
+    Interview:
+      type: object
+      properties:
+        id: { type: string }
+        interviewType: { type: string, enum: [Frontend, Backend, Full Stack, Behavioural] }
+        scheduledAt: { type: string, format: date-time }
+        durationMinutes: { type: integer }
+        endsAt: { type: string, format: date-time }
+        status: { type: string }
+        feedback: { type: string, nullable: true }
+        score: { type: number, nullable: true }
+        result: { type: string, nullable: true }
+        interviewer:
+          $ref: '#/components/schemas/PublicInterviewer'
+    PracticeQuestion:
+      type: object
+      properties:
+        id: { type: string }
+        question: { type: string }
+        category: { type: string, enum: [Frontend, Backend, Full Stack, Behavioural] }
+        difficulty: { type: string, enum: [Beginner, Intermediate, Advanced] }
+        tags: { type: array, items: { type: string } }
+    BlogSummary:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        slug: { type: string }
+        excerpt: { type: string }
+        category: { type: string }
+        coverImage: { type: string }
+        readTime: { type: integer }
+        publishedAt: { type: string, format: date-time }
+    Blog:
+      allOf:
+        - $ref: '#/components/schemas/BlogSummary'
+        - type: object
+          properties:
+            content: { type: string }
+    Pagination:
+      type: object
+      properties:
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer }

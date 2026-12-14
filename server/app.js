@@ -9,8 +9,22 @@ import interviewRoutes from './routes/interviewRoutes.js'
 import practiceQuestionRoutes from './routes/practiceQuestionRoutes.js'
 import blogRoutes from './routes/blogRoutes.js'
 import { errorHandler, notFoundHandler } from './middleware/errorMiddleware.js'
+import swaggerUi from 'swagger-ui-express'
+import { load as loadYaml } from 'js-yaml'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import path from 'node:path'
 
 const app = express()
+const currentFilePath = fileURLToPath(import.meta.url)
+const currentDirPath = path.dirname(currentFilePath)
+
+const swaggerDocument = loadYaml(
+  readFileSync(
+    path.join(currentDirPath, 'docs', 'meetconnect-openapi.yaml'),
+    'utf8',
+  ),
+)
 
 app.use(express.json())
 app.use(
@@ -29,8 +43,10 @@ app.use('/api/interviewers', interviewerRoutes)
 app.use('/api/interviews', interviewRoutes)
 app.use('/api/practice-questions', practiceQuestionRoutes)
 app.use('/api/blogs', blogRoutes)
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument))
 
 app.use(notFoundHandler)
 app.use(errorHandler)
+
 
 export default app
